@@ -177,15 +177,19 @@ $("cl").onclick=()=>$("dlg").close();
   auth.onAuthStateChanged(u=>{
     if(!u){btn.textContent="Sign in to sync";st("Saved on this device — sign in to sync");return}
     btn.textContent="Sign out";st("Connecting…");
-    const r=fs.collection("users").doc(u.uid);let first=true;
-    unsub=r.onSnapshot(snap=>{
-      if(first&&snap.metadata.fromCache)return;
+    const r=fs.collection("users").doc(u.uid);let first=true;ref=r;
+    /* includeMetadataChanges: without it, Firestore never fires again when a cached
+       snapshot is merely confirmed by the server, so the page stayed on "Connecting…" */
+    unsub=r.onSnapshot({includeMetadataChanges:true},snap=>{
+      const m=snap.metadata;
+      if(first&&m.fromCache){st(navigator.onLine?"Connecting…":"Offline — ticks will sync when you're online");return}
       const remote=new Set((snap.exists&&snap.data().done)||[]);
-      if(first){first=false;ref=r;
+      if(first){first=false;
         const local=[...done].filter(x=>!remote.has(x));
         if(local.length){r.set({done:firebase.firestore.FieldValue.arrayUnion(...local)},{merge:true});for(const x of local)remote.add(x)}
       }
-      done=remote;saveLocal();render();st("Synced ✓");
+      done=remote;saveLocal();render();
+      st(m.hasPendingWrites?"Saving…":m.fromCache?"Offline — ticks will sync when you're online":"Synced ✓");
     },e=>st("Sync error: "+(e.code||"check setup")));
   });
 })();
